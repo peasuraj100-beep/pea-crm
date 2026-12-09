@@ -112,6 +112,22 @@ export default async function Home() {
     console.error("CRM CALL LOGS QUERY ERROR:", logsError);
   }
 
+  const { data: datasetRecords, error: datasetRecordsError } = await supabase
+    .from("dataset_records")
+    .select("id,dataset_id,row_data,assigned_to,updated_at")
+    .order("updated_at", { ascending: false })
+    .limit(1000);
+  if (datasetRecordsError) console.error("CRM DATASET RECORDS QUERY ERROR:", datasetRecordsError);
+  const { data: datasets, error: datasetsError } = await supabase
+    .from("datasets")
+    .select("id,name,columns")
+    .order("created_at", { ascending: false });
+  if (datasetsError) console.error("CRM DATASETS QUERY ERROR:", datasetsError);
+  const datasetViews = (datasets || []).map((dataset: any) => ({
+    ...dataset,
+    records: (datasetRecords || []).filter((record: any) => record.dataset_id === dataset.id),
+  }));
+
   // Render dashboard
   return (
     <Dashboard
@@ -125,6 +141,7 @@ export default async function Home() {
       }}
       students={students || []}
       recentLogs={logs || []}
+      datasets={datasetViews}
     />
   );
 }

@@ -16,7 +16,7 @@ A private staff calling workspace using Next.js + Supabase. This repository is a
 ## Setup
 1. Create a Supabase project.
 2. In SQL Editor, run `supabase/schema.sql`.
-3. Copy `.env.example` to `.env.local` and add the Supabase project URL and anon key.
+3. Copy `.env.example` to `.env.local` and add the Supabase project URL, anon key, and **server-only** `SUPABASE_SERVICE_ROLE_KEY`. Get the service-role key from Supabase Project Settings → API. Never prefix it with `NEXT_PUBLIC_`, commit it, or expose it in browser code.
 4. `npm install`, then `npm run dev`.
 5. Create the first user in Supabase Authentication. Add a profile row:
    ```sql
@@ -33,11 +33,19 @@ Run `supabase/file_datasets.sql` in the Supabase SQL Editor after `supabase/sche
 
 **Integration note:** the current dashboard still uses the legacy `students` and `call_logs` tables. The migration establishes the file-wise database foundation, but the workbook import, per-dataset column editor, record screens, and per-dataset XLSX export still need to be wired to these new tables before file-wise workflows are live.
 
+## Excel workbook upload
+
+The CRM upload now preserves the first worksheet's original headers and stores every non-empty data row in a separate dataset. It no longer requires a particular `Full Name` column, so workbooks with different structures can be imported. A column named `Assigned`, `Assigned To`, `assigned_to`, `Username`, or `Staff Username` is matched to staff usernames; other rows remain unassigned. Run `supabase/file_datasets.sql` before uploading. The CRM shows uploaded datasets and the records visible to the signed-in user.
+
+## Create staff from the CRM
+
+Administrators can create staff accounts from Admin Tools. The server sends a Supabase Auth invitation email and creates the matching staff profile. Configure Supabase Auth email/SMTP and the correct Site URL / Redirect URLs. The API checks the signed-in user's active admin profile and uses the service-role key only on the server.
+
 ## Excel import columns
 The importer recognizes `Full Name`/`full_name`, `Phone Number`/`Phone`/`phone`, `Email`, `Roll Number`, `Address`, `College Name`, and `Assigned` (username). Unmatched usernames are imported as unassigned. Confirm and normalize your real workbook headers before bulk importing production data.
 
 ## Important remaining production work
-- Implement the admin staff-invitation API using a server-only Supabase service-role client, verify admin role on the server, and never ship the service key to the browser.
+- Configure and test Supabase Auth invitation email delivery and redirect URLs for staff accounts created in the CRM.
 - Complete admin manual assignment/reassignment UI. The database supports assigned_to and records assignment changes in assignment_history; only admin RLS permits reassignment.
 - Add a transaction/RPC for saving a student update and call log atomically. Current starter submits the two writes sequentially, so a network interruption between them can leave a student update without its log.
 - Add pagination, server-side search, duplicate detection, import preview/mapping, and rollback for large Excel uploads.
