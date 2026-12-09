@@ -13,8 +13,14 @@ type QueryError = {
 
 function describeQueryError(error: QueryError | null, table: string) {
   if (!error) return null;
-  const missingTable = error.code === "42P01" || /relation .* does not exist/i.test(error.message || "");
-  const permissionDenied = error.code === "42501";
+  // PGRST205 means PostgREST cannot find the table in its exposed-schema cache.
+  // The table may be absent, outside the exposed schema, or awaiting a cache reload.
+  const missingTable =
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /relation .* does not exist/i.test(error.message || "") ||
+    /could not find the table .* in the schema cache/i.test(error.message || "");
+  const permissionDenied = error.code === "42501" || error.code === "PGRST301";
   return {
     table,
     code: error.code || "UNKNOWN",
