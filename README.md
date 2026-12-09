@@ -47,7 +47,7 @@ Administrators can create staff accounts from Admin Tools. The server sends a Su
 Admins create each staff account directly from Admin Tools using the staff member's full name, username, login email, and password. The server uses Supabase Auth's admin `createUser` operation with `email_confirm: true`; it does not send an invitation or confirmation email. Staff sign in at `/login` with the email and password provided by the administrator.
 
 Before using staff account creation on an existing Supabase project:
-1. Run `supabase/fix_profile_permissions.sql` in the Supabase SQL Editor. It grants profile SELECT to authenticated sessions and profile privileges to the server-only `service_role`; existing RLS policies remain enabled.
+1. Run `supabase/fix_profile_permissions.sql` and `supabase/create_staff_profile_function.sql` in the Supabase SQL Editor. The second script creates a restricted `SECURITY DEFINER` RPC used by the server to create staff profiles; it is executable only by `service_role` and does not grant profile INSERT to authenticated users.
 2. Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the server environment (for example, Vercel Environment Variables). Never expose it with a `NEXT_PUBLIC_` prefix or commit it.
 3. Use passwords of at least 8 characters and share credentials with staff through a secure channel. Encourage staff to change the temporary password after their first sign-in.
 
