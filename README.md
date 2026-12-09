@@ -41,6 +41,19 @@ The CRM upload now preserves the first worksheet's original headers and stores e
 
 Administrators can create staff accounts from Admin Tools. The server sends a Supabase Auth invitation email and creates the matching staff profile. Configure Supabase Auth email/SMTP and the correct Site URL / Redirect URLs. The API checks the signed-in user's active admin profile and uses the service-role key only on the server.
 
+
+## Staff invitations and first password
+
+The Admin Tools form creates an invitation; it does not set or email a password. The invited staff member opens the Supabase invitation email, follows the link to `/auth/callback`, and chooses a password on `/update-password`. They then sign in at `/login` using their invited email address and the password they created.
+
+Before using staff invitations on an existing Supabase project:
+1. Run `supabase/fix_profile_permissions.sql` in the Supabase SQL Editor. It grants profile SELECT to authenticated sessions and profile privileges to the server-only `service_role`; existing RLS policies remain enabled.
+2. Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the server environment (for example, Vercel Environment Variables). Never expose it with a `NEXT_PUBLIC_` prefix or commit it.
+3. In Supabase Authentication → URL Configuration, add your deployed site's callback URL (for example, `https://your-crm-domain.com/auth/callback`) to the allowed Redirect URLs. Set the Site URL to your deployed CRM origin.
+4. Configure SMTP/email delivery and the Supabase invite email template. Test the invitation using an address you control.
+
+If the invite email is not received, check Supabase Auth logs, SMTP configuration, spam folders, and the allowed redirect URL list. Invitation links expire according to your Supabase Auth settings.
+
 ## Excel import columns
 The importer recognizes `Full Name`/`full_name`, `Phone Number`/`Phone`/`phone`, `Email`, `Roll Number`, `Address`, `College Name`, and `Assigned` (username). Unmatched usernames are imported as unassigned. Confirm and normalize your real workbook headers before bulk importing production data.
 
