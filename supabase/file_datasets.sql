@@ -147,3 +147,6 @@ grant select, insert on public.dataset_assignment_history to authenticated;
 grant execute on function public.current_role() to authenticated;
 grant execute on function public.is_active_user() to authenticated;
 grant execute on function public.log_dataset_assignment_change() to authenticated;
+
+-- Refresh PostgREST's schema cache so the new tables are immediately discoverable via the API.
+notify pgrst, 'reload schema';
