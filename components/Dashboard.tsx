@@ -31,7 +31,7 @@ export default function Dashboard({profile,isAdmin,stats,students:initial,recent
    const {data:staff,error:staffError}=await supabase.from("profiles").select("id,username");
    if(staffError){setMsg("Could not load staff usernames: "+staffError.message);return;}
    const lookup=new Map((staff||[]).map(x=>[String(x.username).toLowerCase(),x.id]));
-   const {data:dataset,error:datasetError}=await supabase.from("datasets").insert({name:file.name.replace(/\\.(xlsx|xls)$/i,""),source_filename:file.name,columns:headers,created_by:(await supabase.auth.getUser()).data.user?.id}).select("id").single();
+   const {data:dataset,error:datasetError}=await supabase.from("datasets").insert({name:file.name.replace(/\.(xlsx|xls)$/i,""),source_filename:file.name,columns:headers,created_by:(await supabase.auth.getUser()).data.user?.id}).select("id").single();
    if(datasetError||!dataset){setMsg("Could not create dataset: "+(datasetError?.message||"Unknown database error")+". Run supabase/file_datasets.sql in Supabase first.");return;}
    const payload=rows.map((row:any[])=>{
     const rowData:Record<string,any>={};
