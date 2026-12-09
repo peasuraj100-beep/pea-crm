@@ -28,10 +28,18 @@ export async function POST(request: Request) {
     const email = String(body.email || "").trim().toLowerCase();
     const username = String(body.username || "").trim();
     const fullName = String(body.full_name || "").trim();
+    const password = String(body.password || "");
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !username || !fullName) {
       return NextResponse.json(
         { error: "Enter a valid email, username, and full name." },
+        { status: 400 }
+      );
+    }
+
+    if (password.length < 8) {
+      return NextResponse.json(
+        { error: "Password must contain at least 8 characters." },
         { status: 400 }
       );
     }
@@ -49,22 +57,23 @@ export async function POST(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const origin = new URL(request.url).origin;
-    const { data: invited, error: inviteError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, {
-        redirectTo: `${origin}/auth/callback?next=/update-password`,
-        data: { full_name: fullName, username },
-      });
+    // Create a confirmed account directly. This does not send an invitation or confirmation email.
+    const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName, username },
+    });
 
-    if (inviteError || !invited.user) {
+    if (createError || !created.user) {
       return NextResponse.json(
-        { error: inviteError?.message || "Could not invite user." },
+        { error: createError?.message || "Could not create staff account." },
         { status: 400 }
       );
     }
 
     const { error: insertError } = await adminClient.from("profiles").insert({
-      id: invited.user.id,
+      id: created.user.id,
       username,
       full_name: fullName,
       role: "staff",
@@ -72,7 +81,7 @@ export async function POST(request: Request) {
     });
 
     if (insertError) {
-      await adminClient.auth.admin.deleteUser(invited.user.id);
+      await adminClient.auth.admin.deleteUser(created.user.id);
       console.error("Staff profile insert failed:", {
         code: insertError.code,
         message: insertError.message,
@@ -80,17 +89,18 @@ export async function POST(request: Request) {
         hint: insertError.hint,
       });
       return NextResponse.json(
-        { error: `Invitation could not be completed because the staff profile could not be created: ${insertError.message}. Apply supabase/fix_profile_permissions.sql and try again.` },
+        { error: `Staff account could not be completed because the profile could not be created: ${insertError.message}. Check the profiles table permissions and constraints.` },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: "Invitation sent. The staff member must open the email link and create a password before signing in.",
+      message: "Staff account created. Give the staff member their login email and password securely.",
+      login: { email, username },
     });
   } catch (error) {
-    console.error("Staff invitation failed:", error);
+    console.error("Staff account creation failed:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Unexpected server error." },
       { status: 500 }
