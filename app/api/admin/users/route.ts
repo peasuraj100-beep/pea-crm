@@ -72,12 +72,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: insertError } = await adminClient.from("profiles").insert({
-      id: created.user.id,
-      username,
-      full_name: fullName,
-      role: "staff",
-      active: true,
+    // Use a narrowly scoped SECURITY DEFINER RPC for profile creation.
+    // The database function is executable only by service_role and validates the
+    // requested profile values; no broad authenticated INSERT grant is needed.
+    const { error: insertError } = await adminClient.rpc("create_staff_profile", {
+      p_user_id: created.user.id,
+      p_username: username,
+      p_full_name: fullName,
     });
 
     if (insertError) {
@@ -89,7 +90,7 @@ export async function POST(request: Request) {
         hint: insertError.hint,
       });
       return NextResponse.json(
-        { error: `Staff account could not be completed because the profile could not be created: ${insertError.message}. Check the profiles table permissions and constraints.` },
+        { error: `Staff account could not be completed because the profile could not be created: ${insertError.message}. Apply supabase/create_staff_profile_function.sql and verify the service-role key is configured.` },
         { status: 500 }
       );
     }
