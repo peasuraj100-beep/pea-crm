@@ -27,6 +27,12 @@ A private staff calling workspace using Next.js + Supabase. This repository is a
 6. Configure Supabase Auth email templates, SMTP, redirect URLs and invitation settings.
 7. Deploy to a trusted host (e.g. Vercel) and set environment variables there.
 
+## File-wise datasets migration
+
+Run `supabase/file_datasets.sql` in the Supabase SQL Editor after `supabase/schema.sql`. It adds a separate `datasets` record for each workbook, stores that workbook's own column definitions in `datasets.columns`, and stores every imported row's original column/value pairs in `dataset_records.row_data` (JSONB). This avoids forcing different workbooks into one shared student-column layout. Dataset assignment, call-log, and assignment-history tables have RLS policies so staff can read and update only records assigned to their account; administrators can manage datasets and assignments. The migration also grants the SQL privileges required by the existing and new RLS-protected tables; RLS remains the row-level security boundary.
+
+**Integration note:** the current dashboard still uses the legacy `students` and `call_logs` tables. The migration establishes the file-wise database foundation, but the workbook import, per-dataset column editor, record screens, and per-dataset XLSX export still need to be wired to these new tables before file-wise workflows are live.
+
 ## Excel import columns
 The importer recognizes `Full Name`/`full_name`, `Phone Number`/`Phone`/`phone`, `Email`, `Roll Number`, `Address`, `College Name`, and `Assigned` (username). Unmatched usernames are imported as unassigned. Confirm and normalize your real workbook headers before bulk importing production data.
 
