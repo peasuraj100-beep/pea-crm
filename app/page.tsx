@@ -4,24 +4,53 @@ import { createClient } from "@/lib/supabase/server";
 
 import Dashboard from "@/components/Dashboard";
 
+type QueryError = {
+  code?: string;
+  message?: string;
+  details?: string;
+  hint?: string;
+};
+
+function describeQueryError(error: QueryError | null, table: string) {
+  if (!error) return null;
+  // PGRST205 means PostgREST cannot find the table in its exposed-schema cache.
+  // The table may be absent, outside the exposed schema, or awaiting a cache reload.
+  const missingTable =
+    error.code === "42P01" ||
+    error.code === "PGRST205" ||
+    /relation .* does not exist/i.test(error.message || "") ||
+    /could not find the table .* in the schema cache/i.test(error.message || "");
+  const permissionDenied = error.code === "42501" || error.code === "PGRST301";
+  return {
+    table,
+    code: error.code || "UNKNOWN",
+    message: error.message || "No error message was returned by Supabase.",
+    details: error.details || "",
+    hint: error.hint || "",
+    missingTable,
+    permissionDenied,
+  };
+}
+
 export default async function Home() {
   const supabase = await createClient();
 
-  // Check authenticated user
   const {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser();
 
   if (authError) {
-    console.error("CRM AUTHENTICATION ERROR:", authError);
+    console.warn("CRM authentication lookup failed:", {
+      code: authError.code,
+      message: authError.message,
+    });
   }
 
   if (!user) {
     redirect("/login");
   }
 
-  // Fetch the user's CRM profile
   const {
     data: profile,
     error: profileError,
@@ -31,18 +60,15 @@ export default async function Home() {
     .eq("id", user.id)
     .single();
 
-  // Print detailed profile lookup errors in Terminal
   if (profileError) {
-    console.error("CRM PROFILE LOOKUP ERROR:", {
+    console.warn("CRM profile lookup failed:", {
       code: profileError.code,
       message: profileError.message,
       details: profileError.details,
       hint: profileError.hint,
-      userId: user.id,
     });
   }
 
-  // Show configuration warning if profile is missing
   if (!profile) {
     return (
       <main className="shell">
@@ -54,16 +80,13 @@ export default async function Home() {
     );
   }
 
-  // Calculate today's date
   const today = new Date();
-
   const start = new Date(
     today.getFullYear(),
     today.getMonth(),
     today.getDate()
   ).toISOString();
 
-  // Dashboard statistics
   const { count: assigned } = await supabase
     .from("students")
     .select("*", { count: "exact", head: true })
@@ -86,7 +109,6 @@ export default async function Home() {
     .eq("assigned_to", user.id)
     .eq("status", "green");
 
-  // Fetch assigned students
   const { data: students, error: studentsError } = await supabase
     .from("students")
     .select(
@@ -97,10 +119,14 @@ export default async function Home() {
     .limit(250);
 
   if (studentsError) {
-    console.error("CRM STUDENTS QUERY ERROR:", studentsError);
+    console.warn("CRM students query failed:", {
+      code: studentsError.code,
+      message: studentsError.message,
+      details: studentsError.details,
+      hint: studentsError.hint,
+    });
   }
 
-  // Fetch recent call logs
   const { data: logs, error: logsError } = await supabase
     .from("call_logs")
     .select("id,created_at,status,remarks,student:students(full_name)")
@@ -109,7 +135,12 @@ export default async function Home() {
     .limit(8);
 
   if (logsError) {
-    console.error("CRM CALL LOGS QUERY ERROR:", logsError);
+    console.warn("CRM call logs query failed:", {
+      code: logsError.code,
+      message: logsError.message,
+      details: logsError.details,
+      hint: logsError.hint,
+    });
   }
 
   const { data: datasetRecords, error: datasetRecordsError } = await supabase
@@ -117,18 +148,36 @@ export default async function Home() {
     .select("id,dataset_id,row_data,assigned_to,updated_at")
     .order("updated_at", { ascending: false })
     .limit(1000);
-  if (datasetRecordsError) console.error("CRM DATASET RECORDS QUERY ERROR:", datasetRecordsError);
+
   const { data: datasets, error: datasetsError } = await supabase
     .from("datasets")
     .select("id,name,columns")
     .order("created_at", { ascending: false });
-  if (datasetsError) console.error("CRM DATASETS QUERY ERROR:", datasetsError);
+
+  const datasetErrors = [
+    describeQueryError(datasetRecordsError, "dataset_records"),
+    describeQueryError(datasetsError, "datasets"),
+  ].filter((error): error is NonNullable<typeof error> => error !== null);
+
+  if (datasetErrors.length) {
+    console.warn("CRM dataset queries failed:", datasetErrors);
+  }
+
+  const datasetSetupError = datasetErrors.length
+    ? {
+        errors: datasetErrors,
+        migrationRequired: datasetErrors.some((error) => error.missingTable),
+        permissionIssue: datasetErrors.some((error) => error.permissionDenied),
+      }
+    : null;
+
   const datasetViews = (datasets || []).map((dataset: any) => ({
     ...dataset,
-    records: (datasetRecords || []).filter((record: any) => record.dataset_id === dataset.id),
+    records: (datasetRecords || []).filter(
+      (record: any) => record.dataset_id === dataset.id
+    ),
   }));
 
-  // Render dashboard
   return (
     <Dashboard
       profile={profile}
@@ -142,6 +191,7 @@ export default async function Home() {
       students={students || []}
       recentLogs={logs || []}
       datasets={datasetViews}
+      datasetSetupError={datasetSetupError}
     />
   );
 }
